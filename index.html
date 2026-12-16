@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مراقبة المحطة الزراعية والطاقة الشمسية - ESP32</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Cairo', 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+    input[type="range"] { accent-color: #10b981; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-24 selection:bg-emerald-500/30">
+
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <i data-lucide="sprout" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 id="appStationTitle" class="text-sm font-bold leading-tight text-white">محطة ESP32 الزراعية</h1>
+          <div class="flex items-center gap-1.5 text-xs text-slate-400">
+            <span id="connDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="connLabel">وضع المحاكاة المباشرة</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="toggleSimBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1 transition">
+          <i data-lucide="pause" class="w-3.5 h-3.5" id="simIcon"></i>
+          <span id="simBtnText">إيقاف مؤقت</span>
+        </button>
+        <button id="refreshNowBtn" type="button" title="تحديث فوري" class="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-4">
+
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="space-y-4">
+
+      <!-- Soil Moisture Alarm Banner -->
+      <div id="soilAlarmBanner" class="hidden rounded-2xl border p-3.5 shadow-lg flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+            <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div id="soilAlarmTitle" class="text-xs font-extrabold">تنبيه رطوبة التربة</div>
+            <div id="soilAlarmMsg" class="text-[11px] opacity-90"></div>
+          </div>
+        </div>
+        <button id="muteAlarmBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-black/30 hover:bg-black/50 text-xs font-bold whitespace-nowrap transition">
+          كتم الصوت
+        </button>
+      </div>
+
+      <!-- ESP32 Wi-Fi Connection Status Bar -->
+      <div id="card-wifi" class="rounded-2xl bg-slate-900 border border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div id="wifiIconBox" class="w-8 h-8 rounded-lg bg-sky-500/15 text-sky-400 flex items-center justify-center">
+            <i data-lucide="wifi" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <span>واي فاي الكارتة:</span>
+              <span id="wifiSsidText" class="font-mono text-sky-300" dir="ltr">WE_F9FE89</span>
+            </div>
+            <div id="wifiStatusSub" class="text-[11px] text-slate-400">متصلة بالشبكة وترفع للسحابة</div>
+          </div>
+        </div>
+        <span id="wifiRssiBadge" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" dir="ltr">
+          -58 dBm
+        </span>
+      </div>
+
+      <!-- Battery & Solar Charging Card -->
+      <div id="card-solar" class="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-900/80 border border-slate-800 p-4 shadow-lg">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="sun" class="w-5 h-5 text-amber-400"></i>
+            <h2 class="text-sm font-bold text-slate-200">الطاقة الشمسية والبطارية</h2>
+          </div>
+          <span id="chargeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+            <span id="chargeText">جاري الشحن</span>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mb-3">
+          <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800/80">
+            <div class="text-xs text-slate-400 mb-1 flex items-center justify-between">
+              <span>شحن البطارية</span>
+              <span id="batVoltText" class="font-mono text-slate-300">3.95 V</span>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span id="batPctText" class="text-2xl font-extrabold text-white">75</span>
+              <span class="text-sm text-slate-400">%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full mt-2 overflow-hidden">
+              <div id="batBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 75%"></div>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800/80">
+            <div class="text-xs text-slate-400 mb-1 flex items-center justify-between">
+              <span>جهد اللوح الشمسي</span>
+              <i data-lucide="solar-panel" class="w-3.5 h-3.5 text-amber-400"></i>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span id="solarVoltText" class="text-2xl font-extrabold text-amber-300">5.65</span>
+              <span class="text-sm text-slate-400">V</span>
+            </div>
+            <p id="solarHint" class="text-[11px] text-slate-400 mt-2">طاقة شمسية كافية للشحن</p>
+          </div>
+        </div>
+
+        <!-- Demo Solar Control -->
+        <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-3">
+          <span class="text-xs text-slate-400 whitespace-nowrap">اختبار شدة الشمس:</span>
+          <input id="simSolarSlider" type="range" min="0" max="6.5" step="0.1" value="5.6" class="w-full h-1.5 bg-slate-800 rounded-lg cursor-pointer" />
+          <span id="simSolarLabel" class="text-xs font-mono text-amber-300 w-12 text-left">5.6V</span>
+        </div>
+      </div>
+
+      <!-- Power & Sleep Mode Card -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 shadow-lg">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="moon" class="w-5 h-5 text-indigo-400"></i>
+            <h2 class="text-sm font-bold text-slate-200">وضع السكون وتوفير الطاقة</h2>
+          </div>
+          <span id="sleepBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="sleepStatusText">المحطة نشطة</span>
+          </span>
+        </div>
+
+        <p id="sleepDescText" class="text-xs text-slate-400 mb-3 leading-relaxed">
+          عند تفعيل السكون، تدخل الكارتة في وضع Deep Sleep لتوفير البطارية وتستيقظ دورياً للتحقق من طلبات التشغيل أو عبر زر BOOT.
+        </p>
+
+        <div class="flex items-center gap-2 mb-3">
+          <label for="sleepIntervalSelect" class="text-xs text-slate-300 whitespace-nowrap">فحص الاستيقاظ كل:</label>
+          <select id="sleepIntervalSelect" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500">
+            <option value="1">1 دقيقة</option>
+            <option value="5" selected>5 دقائق</option>
+            <option value="15">15 دقيقة</option>
+            <option value="30">30 دقيقة</option>
+            <option value="60">60 دقيقة</option>
+            <option value="120">120 دقيقة</option>
+          </select>
+        </div>
+
+        <!-- Auto Duty-Cycle Timer -->
+        <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800/80 mb-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold text-slate-200">مؤقت التشغيل والسكون التلقائي</div>
+              <div class="text-[11px] text-slate-400">تبديل آلي بين وقت العمل ووقت السكون</div>
+            </div>
+            <input id="timerEnabledToggle" type="checkbox" class="w-5 h-5 accent-indigo-500 cursor-pointer" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="timerActiveSec" class="block text-[11px] text-emerald-300 font-semibold mb-1">وقت التشغيل (ثانية)</label>
+              <input id="timerActiveSec" type="number" min="5" max="3600" value="15" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="timerSleepMin" class="block text-[11px] text-indigo-300 font-semibold mb-1">وقت السكون (دقيقة - حتى 120)</label>
+              <input id="timerSleepMin" type="number" min="1" max="120" value="5" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span id="timerCountdownText" class="text-[11px] font-mono text-slate-400">المؤقت متوقف</span>
+            <button id="saveTimerBtn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 text-xs font-bold transition">
+              تطبيق المؤقت
+            </button>
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <button id="sleepToggleBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition flex items-center justify-center gap-2">
+            <i data-lucide="power" class="w-4 h-4"></i>
+            <span id="sleepBtnLabel">تنييم المحطة الآن</span>
+          </button>
+          <button id="copySleepCmdBtn" type="button" title="نسخ أمر الكارتة" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">
+            نسخ الأمر
+          </button>
+        </div>
+        <div class="mt-2 text-[11px] font-mono text-slate-400 bg-slate-950 rounded-lg px-2.5 py-1.5 border border-slate-800/80 break-all" dir="ltr" id="sleepCmdPreview">/api/sleep?interval=5</div>
+      </div>
+
+      <!-- Sensors Grid -->
+      <div class="grid grid-cols-2 gap-3">
+        <!-- Temperature -->
+        <div id="card-temp" class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-400">درجة الحرارة</span>
+            <div class="w-8 h-8 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center">
+              <i data-lucide="thermometer" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="tempText" class="text-2xl font-extrabold text-white">24.8</span>
+            <span class="text-sm text-slate-400">°C</span>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-1">حساس BME280</div>
+        </div>
+
+        <!-- Air Humidity -->
+        <div id="card-hum" class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-400">الرطوبة الجوية</span>
+            <div class="w-8 h-8 rounded-lg bg-sky-500/15 text-sky-400 flex items-center justify-center">
+              <i data-lucide="droplets" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="humText" class="text-2xl font-extrabold text-white">58.2</span>
+            <span class="text-sm text-slate-400">%</span>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-1">حساس BME280</div>
+        </div>
+
+        <!-- Atmospheric Pressure -->
+        <div id="card-press" class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-400">الضغط الجوي</span>
+            <div class="w-8 h-8 rounded-lg bg-violet-500/15 text-violet-400 flex items-center justify-center">
+              <i data-lucide="gauge" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="pressText" class="text-2xl font-extrabold text-white">1014.6</span>
+            <span class="text-xs text-slate-400">hPa</span>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-1">مستقر</div>
+        </div>
+
+        <!-- Soil Moisture -->
+        <div id="card-soil" class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-400">رطوبة التربة</span>
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+              <i data-lucide="waves" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="soilPctText" class="text-2xl font-extrabold text-emerald-400">62</span>
+            <span class="text-sm text-slate-400">%</span>
+          </div>
+          <div class="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+            <span>قراءة خام: <span id="soilRawText" class="font-mono text-slate-300">2022</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Soil Status Bar -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <div class="flex items-center justify-between text-xs mb-2">
+          <span class="font-semibold text-slate-300">حالة رطوبة التربة</span>
+          <span id="soilStatusLabel" class="font-bold text-emerald-400">رطوبة مثالية</span>
+        </div>
+        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+          <div id="soilBar" class="h-full bg-gradient-to-l from-emerald-400 to-teal-500 rounded-full transition-all duration-500" style="width: 62%"></div>
+        </div>
+        <div class="flex justify-between text-[11px] text-slate-500 mt-1.5">
+          <span>جافة (0%)</span>
+          <span>متوسطة (50%)</span>
+          <span>مشبعة (100%)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TRENDS -->
+    <section id="tab-trends" class="hidden space-y-4">
+      <!-- Trend Interval Control -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-bold text-white">التحكم في زمن الترند</div>
+          <div class="text-[11px] text-slate-400">تسجيل نقطة جديدة على الرسم البياني كل:</div>
+        </div>
+        <select id="trendIntervalMin" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+          <option value="1" selected>1 دقيقة</option>
+          <option value="2">2 دقيقة</option>
+          <option value="5">5 دقائق</option>
+          <option value="10">10 دقائق</option>
+          <option value="15">15 دقيقة</option>
+          <option value="30">30 دقيقة</option>
+          <option value="60">60 دقيقة</option>
+          <option value="0">مباشر (كل قراءة)</option>
+        </select>
+      </div>
+      <!-- Sensors Trend Chart -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-white">ترند الحساسات البيئية</h2>
+          <div class="flex flex-wrap gap-1.5" id="trendFilterGroup">
+            <button type="button" data-metric="all" class="trend-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 text-white">الكل</button>
+            <button type="button" data-metric="temp" class="trend-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300">الحرارة</button>
+            <button type="button" data-metric="hum" class="trend-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300">الرطوبة</button>
+            <button type="button" data-metric="soil" class="trend-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300">التربة</button>
+            <button type="button" data-metric="press" class="trend-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300">الضغط</button>
+          </div>
+        </div>
+        <div class="relative h-64 w-full">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Battery & Solar Charging Trend Chart -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-white">ترند البطارية والشحن الشمسي</h2>
+          <div class="flex flex-wrap gap-1.5" id="powerFilterGroup">
+            <button type="button" data-pmetric="all" class="ptrend-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-600 text-white">الكل</button>
+            <button type="button" data-pmetric="bat" class="ptrend-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300">البطارية %</button>
+            <button type="button" data-pmetric="solar" class="ptrend-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300">جهد اللوح V</button>
+          </div>
+        </div>
+        <div class="relative h-64 w-full">
+          <canvas id="powerTrendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Recent Readings Log -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-slate-200">سجل القراءات الأخيرة</h3>
+          <button id="clearLogBtn" type="button" class="text-xs text-rose-400 hover:text-rose-300 font-semibold">مسح السجل</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-right">
+            <thead class="text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-2">الوقت</th>
+                <th class="py-2">الحرارة</th>
+                <th class="py-2">الرطوبة</th>
+                <th class="py-2">التربة</th>
+                <th class="py-2">البطارية</th>
+                <th class="py-2">الشحن</th>
+              </tr>
+            </thead>
+            <tbody id="logTableBody" class="divide-y divide-slate-800/60 text-slate-300 font-mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CALIBRATION & CONNECTION -->
+    <section id="tab-calibration" class="hidden space-y-4">
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-white">معايرة الحساسات</h2>
+          <span class="text-xs text-slate-400 font-mono">الحالي: <span id="calCurrentRaw" class="text-emerald-400">2022</span></span>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label for="calDryInput" class="text-slate-300 font-semibold">قراءة التربة الجافة (الهواء)</label>
+              <button id="useRawDryBtn" type="button" class="text-emerald-400 hover:underline">استخدام القراءة الحالية</button>
+            </div>
+            <input id="calDryInput" type="number" value="3200" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label for="calWetInput" class="text-slate-300 font-semibold">قراءة التشبع (الماء)</label>
+              <button id="useRawWetBtn" type="button" class="text-emerald-400 hover:underline">استخدام القراءة الحالية</button>
+            </div>
+            <input id="calWetInput" type="number" value="1300" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="calBatRatio" class="block text-xs text-slate-300 font-semibold mb-1">معامل مجزئ البطارية</label>
+              <input id="calBatRatio" type="number" step="0.01" value="2.00" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="calSolarRatio" class="block text-xs text-slate-300 font-semibold mb-1">معامل مجزئ اللوح</label>
+              <input id="calSolarRatio" type="number" step="0.01" value="4.00" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-emerald-500" />
+            </div>
+          </div>
+
+          <div>
+            <label for="calAdcRef" class="block text-xs text-slate-300 font-semibold mb-1">مرجع جهد ADC (V)</label>
+            <input id="calAdcRef" type="number" step="0.01" value="3.30" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <button id="saveCalBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition flex items-center justify-center gap-2">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          <span>حفظ وتطبيق المعايرة</span>
+        </button>
+
+        <div class="bg-slate-950 rounded-xl p-3 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>رابط/معاملات الإرسال للكارتة:</span>
+            <button id="copyCalBtn" type="button" class="text-emerald-400 hover:underline font-semibold">نسخ الأمر</button>
+          </div>
+          <code id="calQueryPreview" class="block text-[11px] font-mono text-slate-300 break-all" dir="ltr">/api/calibrate?dry=3200&amp;wet=1300&amp;batR=2.00&amp;solR=4.00&amp;adcR=3.30</code>
+        </div>
+      </div>
+
+      <!-- Import JSON from ESP32 -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">استيراد قراءة من الكارتة (JSON)</h3>
+        <p class="text-xs text-slate-400">الصق مخرجات <code class="text-emerald-400">/api/status</code> من الكارتة لتحديث اللوحة والقيم فوراً:</p>
+        <textarea id="jsonImportInput" rows="3" dir="ltr" placeholder='{"tempC":26.4,"humPct":55.1,"pressHpa":1013.2,"soilRaw":1950,"soilPct":66,"vBat":4.02,"batPct":82,"vSol":5.8,"isCharging":true}' class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500"></textarea>
+        <button id="importJsonBtn" type="button" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition">تطبيق بيانات JSON</button>
+      </div>
+    </section>
+
+    <!-- TAB 4: APP SETTINGS & CUSTOMIZATION -->
+    <section id="tab-settings" class="hidden space-y-4">
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="cloud" class="w-5 h-5 text-sky-400"></i>
+            <h2 class="text-sm font-bold text-white">الربط السحابي (Firebase Cloud)</h2>
+          </div>
+          <span id="cloudBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold">وضع المحاكاة</span>
+        </div>
+        <p class="text-xs text-slate-400">اربط التطبيق بقاعدة بيانات Firebase Realtime Database للمتابعة والتحكم من أي مكان عبر الإنترنت.</p>
+        <div>
+          <label for="setFirebaseUrl" class="block text-xs text-slate-300 font-semibold mb-1">رابط Firebase Database (HTTPS)</label>
+          <input id="setFirebaseUrl" type="url" dir="ltr" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label for="setFirebaseAuth" class="block text-xs text-slate-300 font-semibold mb-1">رمز المصادقة / Secret (اختياري)</label>
+          <input id="setFirebaseAuth" type="password" dir="ltr" placeholder="اختياري إذا كانت القاعدة عامة" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div class="flex items-center justify-between bg-slate-950 rounded-xl p-3 border border-slate-800">
+          <div>
+            <div class="text-xs font-bold text-slate-200">تفعيل الاتصال السحابي الحي</div>
+            <div class="text-[11px] text-slate-400">سحب القراءات وإرسال المعايرة والسكون عبر Firebase</div>
+          </div>
+          <input id="setCloudEnabled" type="checkbox" class="w-5 h-5 accent-sky-500 cursor-pointer" />
+        </div>
+        <button id="saveCloudBtn" type="button" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition flex items-center justify-center gap-2">
+          <i data-lucide="cloud-upload" class="w-4 h-4"></i>
+          <span>حفظ وتفعيل الربط السحابي</span>
+        </button>
+      </div>
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-4">
+        <div class="flex items-center gap-2">
+          <i data-lucide="settings" class="w-5 h-5 text-emerald-400"></i>
+          <h2 class="text-sm font-bold text-white">تخصيص التطبيق والإنذارات</h2>
+        </div>
+
+        <div>
+          <label for="setStationName" class="block text-xs text-slate-300 font-semibold mb-1">اسم المحطة</label>
+          <input id="setStationName" type="text" value="محطة ESP32 الزراعية" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="setSoilLow" class="block text-xs text-rose-300 font-semibold mb-1">إنذار الجفاف (Low %)</label>
+            <input id="setSoilLow" type="number" min="0" max="100" value="15" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-rose-500" />
+          </div>
+          <div>
+            <label for="setSoilHigh" class="block text-xs text-amber-300 font-semibold mb-1">إنذار التشبع (High %)</label>
+            <input id="setSoilHigh" type="number" min="0" max="100" value="80" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-amber-500" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between bg-slate-950 rounded-xl p-3 border border-slate-800">
+          <div>
+            <div class="text-xs font-bold text-slate-200">صوت الإنذار</div>
+            <div class="text-[11px] text-slate-400">تشغيل نغمة تنبيه عند تجاوز حدود رطوبة التربة</div>
+          </div>
+          <input id="setSoundEnabled" type="checkbox" checked class="w-5 h-5 accent-emerald-500 cursor-pointer" />
+        </div>
+
+        <div>
+          <label for="setRefreshSec" class="block text-xs text-slate-300 font-semibold mb-1">سرعة التحديث التلقائي</label>
+          <select id="setRefreshSec" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+            <option value="1">كل 1 ثانية</option>
+            <option value="3" selected>كل 3 ثواني</option>
+            <option value="5">كل 5 ثواني</option>
+            <option value="10">كل 10 ثواني</option>
+          </select>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-slate-800">
+          <div class="text-xs font-bold text-slate-300">الكروت الظاهرة في الرئيسية:</div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="flex items-center gap-2 bg-slate-950 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input id="visSolar" type="checkbox" checked class="accent-emerald-500" />
+              <span>الطاقة الشمسية</span>
+            </label>
+            <label class="flex items-center gap-2 bg-slate-950 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input id="visTemp" type="checkbox" checked class="accent-emerald-500" />
+              <span>الحرارة</span>
+            </label>
+            <label class="flex items-center gap-2 bg-slate-950 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input id="visHum" type="checkbox" checked class="accent-emerald-500" />
+              <span>الرطوبة الجوية</span>
+            </label>
+            <label class="flex items-center gap-2 bg-slate-950 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input id="visPress" type="checkbox" checked class="accent-emerald-500" />
+              <span>الضغط الجوي</span>
+            </label>
+            <label class="flex items-center gap-2 bg-slate-950 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input id="visSoil" type="checkbox" checked class="accent-emerald-500" />
+              <span>رطوبة التربة</span>
+            </label>
+          </div>
+        </div>
+
+        <button id="saveSettingsBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition flex items-center justify-center gap-2">
+          <i data-lucide="check" class="w-4 h-4"></i>
+          <span>حفظ إعدادات التطبيق</span>
+        </button>
+
+        <div class="pt-2 border-t border-slate-800 grid grid-cols-2 gap-2">
+          <button id="testLowAlarmBtn" type="button" class="py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-bold transition">
+            تجربة إنذار 15% Low
+          </button>
+          <button id="testHighAlarmBtn" type="button" class="py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition">
+            تجربة إنذار 80% High
+          </button>
+        </div>
+      </div>
+
+      <!-- Cloud Firmware OTA Update Card -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="upload-cloud" class="w-5 h-5 text-emerald-400"></i>
+          <h2 class="text-sm font-bold text-white">تحديث كود الكارتة من التطبيق (OTA)</h2>
+        </div>
+        <p class="text-xs text-slate-400 leading-relaxed">
+          ارفع ملف التحديث (<code class="text-emerald-400">.bin</code> المُصدَّر من Arduino IDE) على رابط مباشر HTTPS (مثل Firebase Storage أو GitHub)، ثم الصق الرابط هنا لتتحدّث الكارتة تلقائياً عبر الإنترنت.
+        </p>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="otaBinUrlInput" class="text-xs text-slate-300 font-semibold">رابط ملف التحديث (.bin - HTTPS)</label>
+            <div class="flex items-center gap-1.5">
+              <button id="pasteOtaUrlBtn" type="button" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-emerald-300 font-semibold transition">لصق</button>
+              <button id="cutOtaUrlBtn" type="button" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-amber-300 font-semibold transition">قص</button>
+              <button id="clearOtaUrlBtn" type="button" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-rose-300 font-semibold transition">مسح</button>
+            </div>
+          </div>
+          <input id="otaBinUrlInput" type="url" dir="ltr" placeholder="https://example.com/firmware.bin" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500" />
+        </div>
+        <button id="sendOtaBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center justify-center gap-2">
+          <i data-lucide="download-cloud" class="w-4 h-4"></i>
+          <span>إرسال التحديث للكارتة الآن</span>
+        </button>
+        <div id="otaStatusText" class="text-[11px] text-slate-400">جاهز لإرسال التحديثات عبر السحابة.</div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-xl opacity-0 pointer-events-none transition-opacity duration-300"></div>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-slate-900/95 backdrop-blur border-t border-slate-800">
+    <div class="max-w-lg mx-auto grid grid-cols-4">
+      <button type="button" data-tab="dashboard" class="nav-tab py-3 flex flex-col items-center gap-1 text-emerald-400 font-bold text-xs">
+        <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+        <span>الرئيسية</span>
+      </button>
+      <button type="button" data-tab="trends" class="nav-tab py-3 flex flex-col items-center gap-1 text-slate-400 font-semibold text-xs">
+        <i data-lucide="trending-up" class="w-5 h-5"></i>
+        <span>الترند</span>
+      </button>
+      <button type="button" data-tab="calibration" class="nav-tab py-3 flex flex-col items-center gap-1 text-slate-400 font-semibold text-xs">
+        <i data-lucide="sliders" class="w-5 h-5"></i>
+        <span>المعايرة</span>
+      </button>
+      <button type="button" data-tab="settings" class="nav-tab py-3 flex flex-col items-center gap-1 text-slate-400 font-semibold text-xs">
+        <i data-lucide="settings" class="w-5 h-5"></i>
+        <span>التخصيص</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    const state = {
+      running: true,
+      sleeping: false,
+      sleepIntervalMin: 5,
+      pendingSleepUntil: 0,
+      boardOffline: false,
+      lastUptimeSec: null,
+      lastUptimeChangedAt: 0,
+      activePowerMetric: 'all',
+      timer: {
+        enabled: false,
+        activeSec: 15,
+        sleepMin: 5,
+        remainingSec: 15
+      },
+      lastTrendPushMs: 0,
+      alarmMuted: false,
+      lastAlarmType: null,
+      settings: {
+        stationName: 'محطة ESP32 الزراعية',
+        soilLow: 15,
+        soilHigh: 80,
+        soundEnabled: true,
+        refreshSec: 3,
+        trendIntervalMin: 1,
+        vis: { solar: true, temp: true, hum: true, press: true, soil: true },
+        cloudEnabled: false,
+        firebaseUrl: 'https://esp32-agre-default-rtdb.firebaseio.com',
+        firebaseAuth: ''
+      },
+      activeTab: 'dashboard',
+      activeMetric: 'all',
+      cal: {
+        dry: 3200,
+        wet: 1300,
+        batR: 2.00,
+        solR: 4.00,
+        adcR: 3.30
+      },
+      current: {
+        tempC: 24.8,
+        humPct: 58.2,
+        pressHpa: 1014.6,
+        soilRaw: 2022,
+        soilPct: 62,
+        vBat: 3.95,
+        batPct: 75,
+        vSol: 5.60,
+        isCharging: true,
+        rssi: -58
+      },
+      history: []
+    };
+
+    try {
+      const savedCal = localStorage.getItem('agri_cal_v1');
+      if (savedCal) state.cal = { ...state.cal, ...JSON.parse(savedCal) };
+      const savedTimer = localStorage.getItem('agri_timer_v1');
+      if (savedTimer) {
+        const pt = JSON.parse(savedTimer);
+        const activeSec = typeof pt.activeSec === 'number' ? pt.activeSec : ((pt.activeMin || 1) * 15);
+        const sleepMin = Math.max(1, Math.min(120, parseInt(pt.sleepMin, 10) || 5));
+        state.timer = {
+          enabled: !!pt.enabled,
+          activeSec: Math.max(5, Math.min(3600, parseInt(activeSec, 10) || 15)),
+          sleepMin,
+          remainingSec: state.sleeping ? sleepMin * 60 : Math.max(5, Math.min(3600, parseInt(activeSec, 10) || 15))
+        };
+      }
+      const savedSet = localStorage.getItem('agri_settings_v1');
+      if (savedSet) {
+        const parsed = JSON.parse(savedSet);
+        state.settings = { ...state.settings, ...parsed, vis: { ...state.settings.vis, ...(parsed.vis || {}) } };
+      }
+    } catch (e) {}
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      setTimeout(() => t.classList.add('opacity-0'), 2400);
+    }
+
+    function calcSoilPct(raw) {
+      if (state.cal.dry === state.cal.wet) return 0;
+      const pct = Math.round(((raw - state.cal.dry) / (state.cal.wet - state.cal.dry)) * 100);
+      return Math.max(0, Math.min(100, pct));
+    }
+
+    function calcBatPct(vBat) {
+      if (vBat >= 4.20) return 100;
+      if (vBat <= 3.00) return 0;
+      const volts = [3.00, 3.30, 3.50, 3.65, 3.75, 3.85, 3.95, 4.05, 4.15, 4.20];
+      const pcts  = [   0,    5,   15,   30,   45,   60,   75,   87,   95,  100];
+      for (let i = 0; i < volts.length - 1; i++) {
+        if (vBat >= volts[i] && vBat <= volts[i + 1]) {
+          const t = (vBat - volts[i]) / (volts[i + 1] - volts[i]);
+          return Math.round(pcts[i] + t * (pcts[i + 1] - pcts[i]));
+        }
+      }
+      return 0;
+    }
+
+    function seedInitialHistory() {
+      const now = Date.now();
+      for (let i = 9; i >= 0; i--) {
+        const ts = new Date(now - i * 5000);
+        const label = ts.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const temp = +(24.3 + Math.sin(i * 0.5) * 0.7).toFixed(1);
+        const hum = +(57.5 + Math.cos(i * 0.4) * 2.1).toFixed(1);
+        const soilRaw = Math.round(2010 + Math.sin(i * 0.6) * 35);
+        const soilPct = calcSoilPct(soilRaw);
+        const vBat = +(3.94 + i * 0.002).toFixed(2);
+        const batPct = calcBatPct(vBat);
+        const vSol = +(5.2 + Math.sin(i * 0.4) * 0.6).toFixed(2);
+        const isCharging = vSol >= 4.5 && vSol > (vBat + 0.35);
+        state.history.push({ label, tempC: temp, humPct: hum, pressHpa: 1014.5, soilRaw, soilPct, vBat, batPct, vSol, isCharging });
+      }
+    }
+
+    let chart = null;
+    let powerChart = null;
+
+    function initChart() {
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'الحرارة (°C)',
+              data: [],
+              borderColor: '#fb7185',
+              backgroundColor: 'rgba(251, 113, 133, 0.1)',
+              tension: 0.35,
+              borderWidth: 2,
+              pointRadius: 2
+            },
+            {
+              label: 'الرطوبة الجوية (%)',
+              data: [],
+              borderColor: '#38bdf8',
+              backgroundColor: 'rgba(56, 189, 248, 0.1)',
+              tension: 0.35,
+              borderWidth: 2,
+              pointRadius: 2
+            },
+            {
+              label: 'رطوبة التربة (%)',
+              data: [],
+              borderColor: '#34d399',
+              backgroundColor: 'rgba(52, 211, 153, 0.1)',
+              tension: 0.35,
+              borderWidth: 2,
+              pointRadius: 2
+            },
+            {
+              label: 'الضغط الجوي (hPa - 1000)',
+              data: [],
+              borderColor: '#a78bfa',
+              backgroundColor: 'rgba(167, 139, 250, 0.1)',
+              tension: 0.35,
+              borderWidth: 2,
+              pointRadius: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { family: 'Cairo', size: 11 } } }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8', maxTicksLimit: 6 }, grid: { color: 'rgba(148,163,184,0.08)' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.08)' } }
+          }
+        }
+      });
+    }
+
+    function initPowerChart() {
+      const ctx = document.getElementById('powerTrendChart').getContext('2d');
+      powerChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'شحن البطارية (%)',
+              data: [],
+              borderColor: '#34d399',
+              backgroundColor: 'rgba(52, 211, 153, 0.1)',
+              yAxisID: 'yPct',
+              tension: 0.35,
+              borderWidth: 2,
+              pointRadius: 2
+            },
+            {
+              label: 'جهد اللوح الشمسي (V)',
+              data: [],
+              borderColor: '#fbbf24',
+              backgroundColor: 'rgba(251, 191, 36, 0.1)',
+              yAxisID: 'yVolt',
+              tension: 0.35,
+              borderWidth: 2,
+              pointRadius: 2
+            },
+            {
+              label: 'جهد البطارية (V)',
+              data: [],
+              borderColor: '#38bdf8',
+              backgroundColor: 'rgba(56, 189, 248, 0.1)',
+              yAxisID: 'yVolt',
+              tension: 0.35,
+              borderWidth: 2,
+              pointRadius: 2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { family: 'Cairo', size: 11 } } }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8', maxTicksLimit: 6 }, grid: { color: 'rgba(148,163,184,0.08)' } },
+            yPct: { type: 'linear', position: 'right', min: 0, max: 100, ticks: { color: '#34d399' }, grid: { color: 'rgba(148,163,184,0.08)' } },
+            yVolt: { type: 'linear', position: 'left', min: 0, max: 7, ticks: { color: '#fbbf24' }, grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+    }
+
+    function updateChart() {
+      if (chart) {
+        chart.data.labels = state.history.map(h => h.label);
+        chart.data.datasets[0].data = state.history.map(h => h.tempC);
+        chart.data.datasets[1].data = state.history.map(h => h.humPct);
+        chart.data.datasets[2].data = state.history.map(h => h.soilPct);
+        chart.data.datasets[3].data = state.history.map(h => +(h.pressHpa - 1000).toFixed(1));
+
+        chart.data.datasets[0].hidden = !(state.activeMetric === 'all' || state.activeMetric === 'temp');
+        chart.data.datasets[1].hidden = !(state.activeMetric === 'all' || state.activeMetric === 'hum');
+        chart.data.datasets[2].hidden = !(state.activeMetric === 'all' || state.activeMetric === 'soil');
+        chart.data.datasets[3].hidden = !(state.activeMetric === 'all' || state.activeMetric === 'press');
+        chart.update('none');
+      }
+      if (powerChart) {
+        powerChart.data.labels = state.history.map(h => h.label);
+        powerChart.data.datasets[0].data = state.history.map(h => h.batPct);
+        powerChart.data.datasets[1].data = state.history.map(h => h.vSol ?? state.current.vSol);
+        powerChart.data.datasets[2].data = state.history.map(h => h.vBat);
+
+        powerChart.data.datasets[0].hidden = !(state.activePowerMetric === 'all' || state.activePowerMetric === 'bat');
+        powerChart.data.datasets[1].hidden = !(state.activePowerMetric === 'all' || state.activePowerMetric === 'solar');
+        powerChart.data.datasets[2].hidden = !(state.activePowerMetric === 'all' || state.activePowerMetric === 'solar');
+        powerChart.update('none');
+      }
+    }
+
+    function renderUI() {
+      const c = state.current;
+      document.getElementById('tempText').textContent = c.tempC.toFixed(1);
+      document.getElementById('humText').textContent = c.humPct.toFixed(1);
+      document.getElementById('pressText').textContent = c.pressHpa.toFixed(1);
+      document.getElementById('soilPctText').textContent = c.soilPct;
+      document.getElementById('soilRawText').textContent = c.soilRaw;
+      document.getElementById('calCurrentRaw').textContent = c.soilRaw;
+
+      const soilBar = document.getElementById('soilBar');
+      soilBar.style.width = c.soilPct + '%';
+      const soilLabel = document.getElementById('soilStatusLabel');
+      if (c.soilPct < 30) {
+        soilLabel.textContent = 'تربة جافة — تحتاج ري';
+        soilLabel.className = 'font-bold text-rose-400';
+      } else if (c.soilPct <= 75) {
+        soilLabel.textContent = 'رطوبة مثالية';
+        soilLabel.className = 'font-bold text-emerald-400';
+      } else {
+        soilLabel.textContent = 'تربة مشبعة بالماء';
+        soilLabel.className = 'font-bold text-sky-400';
+      }
+
+      const rssiBadge = document.getElementById('wifiRssiBadge');
+      const wifiSub = document.getElementById('wifiStatusSub');
+      const wifiIconBox = document.getElementById('wifiIconBox');
+      if (state.sleeping) {
+        rssiBadge.textContent = 'Wi-Fi OFF';
+        rssiBadge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+        wifiSub.textContent = 'الواي فاي متوقف أثناء السكون لتوفير الطاقة';
+        wifiIconBox.className = 'w-8 h-8 rounded-lg bg-slate-800 text-slate-400 flex items-center justify-center';
+      } else if (state.settings.cloudEnabled && state.boardOffline) {
+        rssiBadge.textContent = 'غير متصلة';
+        rssiBadge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30';
+        wifiSub.textContent = 'المحطة مفصولة عن الكهرباء أو الشبكة (آخر قراءة قديمة)';
+        wifiIconBox.className = 'w-8 h-8 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center';
+      } else {
+        const rssi = c.rssi ?? -58;
+        const quality = rssi >= -60 ? 'ممتازة' : rssi >= -75 ? 'جيدة' : 'ضعيفة';
+        rssiBadge.textContent = `${rssi} dBm (${quality})`;
+        rssiBadge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        wifiSub.textContent = (state.settings.cloudEnabled && state.settings.firebaseUrl)
+          ? 'متصلة وترفع القراءات إلى Firebase'
+          : 'متصلة بالشبكة (وضع المحاكاة)';
+        wifiIconBox.className = 'w-8 h-8 rounded-lg bg-sky-500/15 text-sky-400 flex items-center justify-center';
+      }
+
+      document.getElementById('batVoltText').textContent = c.vBat.toFixed(2) + ' V';
+      document.getElementById('batPctText').textContent = c.batPct;
+      const batBar = document.getElementById('batBar');
+      batBar.style.width = c.batPct + '%';
+      batBar.className = 'h-full rounded-full transition-all duration-500 ' +
+        (c.batPct <= 20 ? 'bg-rose-500' : c.batPct <= 50 ? 'bg-amber-500' : 'bg-emerald-500');
+
+      document.getElementById('solarVoltText').textContent = c.vSol.toFixed(2);
+      const badge = document.getElementById('chargeBadge');
+      const chargeText = document.getElementById('chargeText');
+      const solarHint = document.getElementById('solarHint');
+      if (c.isCharging) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        chargeText.textContent = 'جاري الشحن ⚡';
+        solarHint.textContent = 'اللوح يغذي البطارية بنشاط';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700';
+        chargeText.textContent = 'لا يشحن';
+        solarHint.textContent = 'جهد اللوح أقل من عتبة الشحن';
+      }
+
+      // Log table
+      const tbody = document.getElementById('logTableBody');
+      tbody.innerHTML = state.history.slice(-8).reverse().map(row => `
+        <tr>
+          <td class="py-1.5 text-slate-400">${row.label}</td>
+          <td class="py-1.5 text-rose-300">${row.tempC}°</td>
+          <td class="py-1.5 text-sky-300">${row.humPct}%</td>
+          <td class="py-1.5 text-emerald-300">${row.soilPct}%</td>
+          <td class="py-1.5 text-amber-300">${row.batPct}%</td>
+          <td class="py-1.5">${row.isCharging ? '<span class="text-emerald-400">⚡</span>' : '<span class="text-slate-500">—</span>'}</td>
+        </tr>
+      `).join('');
+
+      checkSoilAlarm();
+      applyAppSettingsUI();
+      renderSleepState();
+      updateChart();
+    }
+
+    function stepSimulation() {
+      if (state.sleeping) return;
+      const c = state.current;
+      const solarSliderVal = parseFloat(document.getElementById('simSolarSlider').value);
+
+      c.tempC = +(Math.max(15, Math.min(45, c.tempC + (Math.random() - 0.5) * 0.4))).toFixed(1);
+      c.humPct = +(Math.max(20, Math.min(95, c.humPct + (Math.random() - 0.5) * 1.2))).toFixed(1);
+      c.pressHpa = +(1014.0 + (Math.random() - 0.5) * 0.6).toFixed(1);
+      c.soilRaw = Math.max(900, Math.min(3600, Math.round(c.soilRaw + (Math.random() - 0.5) * 30)));
+      c.soilPct = calcSoilPct(c.soilRaw);
+
+      c.vSol = +(Math.max(0, solarSliderVal + (Math.random() - 0.5) * 0.1)).toFixed(2);
+      c.isCharging = c.vSol >= 4.50 && c.vSol > (c.vBat + 0.35);
+      c.vBat = +(Math.max(3.10, Math.min(4.20, c.vBat + (c.isCharging ? 0.01 : -0.005)))).toFixed(2);
+      c.batPct = calcBatPct(c.vBat);
+      c.rssi = Math.round(-62 + Math.random() * 8);
+
+      maybePushTrendPoint({ tempC: c.tempC, humPct: c.humPct, pressHpa: c.pressHpa, soilRaw: c.soilRaw, soilPct: c.soilPct, vBat: c.vBat, batPct: c.batPct, vSol: c.vSol, isCharging: c.isCharging });
+
+      renderUI();
+    }
+
+    function syncCalInputs() {
+      document.getElementById('calDryInput').value = state.cal.dry;
+      document.getElementById('calWetInput').value = state.cal.wet;
+      document.getElementById('calBatRatio').value = state.cal.batR.toFixed(2);
+      document.getElementById('calSolarRatio').value = state.cal.solR.toFixed(2);
+      document.getElementById('calAdcRef').value = state.cal.adcR.toFixed(2);
+      document.getElementById('calQueryPreview').textContent =
+        `/api/calibrate?dry=${state.cal.dry}&wet=${state.cal.wet}&batR=${state.cal.batR.toFixed(2)}&solR=${state.cal.solR.toFixed(2)}&adcR=${state.cal.adcR.toFixed(2)}`;
+    }
+
+    // Event Listeners
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        state.activeTab = target;
+        ['dashboard', 'trends', 'calibration', 'settings'].forEach(t => {
+          document.getElementById('tab-' + t).classList.toggle('hidden', t !== target);
+        });
+        document.querySelectorAll('.nav-tab').forEach(b => {
+          const active = b.dataset.tab === target;
+          b.classList.toggle('text-emerald-400', active);
+          b.classList.toggle('font-bold', active);
+          b.classList.toggle('text-slate-400', !active);
+        });
+        if (target === 'trends') updateChart();
+      });
+    });
+
+    document.querySelectorAll('.trend-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeMetric = btn.dataset.metric;
+        document.querySelectorAll('.trend-btn').forEach(b => {
+          const active = b.dataset.metric === state.activeMetric;
+          b.className = 'trend-btn px-2.5 py-1 rounded-lg text-xs font-semibold ' +
+            (active ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300');
+        });
+        updateChart();
+      });
+    });
+
+    document.getElementById('simSolarSlider').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      document.getElementById('simSolarLabel').textContent = val.toFixed(1) + 'V';
+      state.current.vSol = val;
+      state.current.isCharging = val >= 4.50 && val > (state.current.vBat + 0.35);
+      renderUI();
+    });
+
+    let timer = null;
+    function startTimer() {
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => {
+        if (!state.running) return;
+        if (state.settings.cloudEnabled && state.settings.firebaseUrl) {
+          fetchCloudStatus();
+        } else {
+          stepSimulation();
+        }
+      }, (state.settings.refreshSec || 3) * 1000);
+    }
+
+    document.getElementById('toggleSimBtn').addEventListener('click', () => {
+      state.running = !state.running;
+      document.getElementById('simBtnText').textContent = state.running ? 'إيقاف مؤقت' : 'استئناف';
+      document.getElementById('connDot').className = state.running
+        ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'
+        : 'w-2 h-2 rounded-full bg-amber-400';
+      showToast(state.running ? 'تم استئناف التحديث التلقائي' : 'تم إيقاف التحديث مؤقتاً');
+    });
+
+    document.getElementById('refreshNowBtn').addEventListener('click', () => {
+      if (state.settings.cloudEnabled && state.settings.firebaseUrl) {
+        fetchCloudStatus(true);
+      } else {
+        stepSimulation();
+        showToast('تم تحديث القراءات');
+      }
+    });
+
+    document.getElementById('clearLogBtn').addEventListener('click', () => {
+      state.history = state.history.slice(-1);
+      renderUI();
+      showToast('تم مسح السجل السابق');
+    });
+
+    document.getElementById('useRawDryBtn').addEventListener('click', () => {
+      document.getElementById('calDryInput').value = state.current.soilRaw;
+    });
+
+    document.getElementById('useRawWetBtn').addEventListener('click', () => {
+      document.getElementById('calWetInput').value = state.current.soilRaw;
+    });
+
+    document.getElementById('saveCalBtn').addEventListener('click', () => {
+      state.cal.dry = parseInt(document.getElementById('calDryInput').value, 10) || 3200;
+      state.cal.wet = parseInt(document.getElementById('calWetInput').value, 10) || 1300;
+      state.cal.batR = parseFloat(document.getElementById('calBatRatio').value) || 2.00;
+      state.cal.solR = parseFloat(document.getElementById('calSolarRatio').value) || 4.00;
+      state.cal.adcR = parseFloat(document.getElementById('calAdcRef').value) || 3.30;
+
+      try { localStorage.setItem('agri_cal_v1', JSON.stringify(state.cal)); } catch (e) {}
+      state.current.soilPct = calcSoilPct(state.current.soilRaw);
+      syncCalInputs();
+      syncSettingsInputs();
+      renderUI();
+      if (state.settings.cloudEnabled && state.settings.firebaseUrl) {
+        pushCloudControl('calibration', state.cal);
+      } else {
+        showToast('تم حفظ وتطبيق المعايرة بنجاح');
+      }
+    });
+
+    document.getElementById('copyCalBtn').addEventListener('click', () => {
+      const txt = document.getElementById('calQueryPreview').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('تم نسخ أمر المعايرة')).catch(() => fallbackCopy(txt));
+      } else {
+        fallbackCopy(txt);
+      }
+    });
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('تم نسخ أمر المعايرة'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    document.getElementById('importJsonBtn').addEventListener('click', () => {
+      try {
+        const data = JSON.parse(document.getElementById('jsonImportInput').value.trim());
+        if (typeof data.tempC === 'number') state.current.tempC = data.tempC;
+        if (typeof data.humPct === 'number') state.current.humPct = data.humPct;
+        if (typeof data.pressHpa === 'number') state.current.pressHpa = data.pressHpa;
+        if (typeof data.soilRaw === 'number') state.current.soilRaw = data.soilRaw;
+        if (typeof data.soilPct === 'number') state.current.soilPct = data.soilPct;
+        if (typeof data.vBat === 'number') state.current.vBat = data.vBat;
+        if (typeof data.batPct === 'number') state.current.batPct = data.batPct;
+        if (typeof data.vSol === 'number') state.current.vSol = data.vSol;
+        if (typeof data.isCharging === 'boolean') state.current.isCharging = data.isCharging;
+
+        maybePushTrendPoint({ ...state.current }, true);
+
+        renderUI();
+        showToast('تم استيراد قراءة الكارتة بنجاح');
+      } catch (e) {
+        showToast('صيغة JSON غير صحيحة');
+      }
+    });
+
+    function renderSleepState() {
+      const badge = document.getElementById('sleepBadge');
+      const statusText = document.getElementById('sleepStatusText');
+      const btn = document.getElementById('sleepToggleBtn');
+      const btnLabel = document.getElementById('sleepBtnLabel');
+      const cmdPreview = document.getElementById('sleepCmdPreview');
+      const connLabel = document.getElementById('connLabel');
+      const connDot = document.getElementById('connDot');
+
+      if (state.sleeping) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
+        statusText.textContent = 'في وضع السكون 🌙';
+        btn.className = 'flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center justify-center gap-2';
+        btnLabel.textContent = 'إيقاظ المحطة الآن';
+        cmdPreview.textContent = '/api/wake';
+        connLabel.textContent = 'المحطة نائمة (توفير الطاقة)';
+        connDot.className = 'w-2 h-2 rounded-full bg-indigo-400';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        statusText.textContent = 'المحطة نشطة';
+        btn.className = 'flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition flex items-center justify-center gap-2';
+        btnLabel.textContent = 'تنييم المحطة الآن';
+        cmdPreview.textContent = `/api/sleep?interval=${state.sleepIntervalMin}`;
+        if (state.settings.cloudEnabled && state.boardOffline) {
+          connLabel.textContent = 'المحطة غير متصلة (آخر قراءة قديمة)';
+          connDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        } else {
+          connLabel.textContent = (state.settings.cloudEnabled && state.settings.firebaseUrl) ? 'متصل سحابياً (Firebase)' : 'وضع المحاكاة المباشرة';
+          connDot.className = state.running
+            ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'
+            : 'w-2 h-2 rounded-full bg-amber-400';
+        }
+      }
+    }
+
+    function maybePushTrendPoint(point, force = false) {
+      const ivMin = parseInt(state.settings.trendIntervalMin ?? 1, 10);
+      const now = Date.now();
+      if (!force && state.lastTrendPushMs > 0 && ivMin > 0 && (now - state.lastTrendPushMs) < ivMin * 60000) {
+        return;
+      }
+      state.lastTrendPushMs = now;
+      const fmt = ivMin === 0
+        ? { hour: '2-digit', minute: '2-digit', second: '2-digit' }
+        : { hour: '2-digit', minute: '2-digit' };
+      const label = new Date().toLocaleTimeString('ar-EG', fmt);
+      state.history.push({ label, ...point });
+      if (state.history.length > 30) state.history.shift();
+    }
+
+    function buildPowerPayload() {
+      return {
+        sleeping: state.sleeping,
+        sleepIntervalMin: state.sleepIntervalMin,
+        timerEnabled: state.timer.enabled,
+        activeSeconds: state.timer.activeSec,
+        sleepMinutes: state.timer.sleepMin
+      };
+    }
+
+    document.getElementById('sleepIntervalSelect').addEventListener('change', (e) => {
+      state.sleepIntervalMin = parseInt(e.target.value, 10) || 5;
+      try { localStorage.setItem('agri_sleep_int_v1', String(state.sleepIntervalMin)); } catch (err) {}
+      renderSleepState();
+      if (state.settings.cloudEnabled && state.settings.firebaseUrl) {
+        pushCloudControl('power', buildPowerPayload());
+      } else {
+        showToast(`تم ضبط فحص السكون كل ${state.sleepIntervalMin} دقيقة`);
+      }
+    });
+
+    document.getElementById('sleepToggleBtn').addEventListener('click', () => {
+      state.sleeping = !state.sleeping;
+      state.pendingSleepUntil = Date.now() + 25000;
+      renderSleepState();
+      if (state.settings.cloudEnabled && state.settings.firebaseUrl) {
+        pushCloudControl('power', buildPowerPayload());
+      }
+      if (state.sleeping) {
+        showToast(`تم إرسال أمر السكون (فحص كل ${state.sleepIntervalMin} دقيقة)`);
+      } else {
+        showToast(state.settings.cloudEnabled
+          ? 'تم إرسال أمر الإيقاظ — ستستيقظ الكارتة عند انتهاء السكون أو بضغط زر BOOT'
+          : 'تم إيقاظ المحطة');
+        if (!state.settings.cloudEnabled) stepSimulation();
+      }
+    });
+
+    document.getElementById('copySleepCmdBtn').addEventListener('click', () => {
+      const txt = document.getElementById('sleepCmdPreview').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('تم نسخ أمر الطاقة')).catch(() => fallbackCopy(txt));
+      } else {
+        fallbackCopy(txt);
+      }
+    });
+
+    let audioCtx = null;
+    function playAlarmBeep(type) {
+      if (!state.settings.soundEnabled || state.alarmMuted) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type === 'low' ? 'sawtooth' : 'sine';
+        osc.frequency.setValueAtTime(type === 'low' ? 660 : 880, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.35);
+      } catch (e) {}
+    }
+
+    function checkSoilAlarm() {
+      const pct = state.current.soilPct;
+      const low = state.settings.soilLow;
+      const high = state.settings.soilHigh;
+      const banner = document.getElementById('soilAlarmBanner');
+      const title = document.getElementById('soilAlarmTitle');
+      const msg = document.getElementById('soilAlarmMsg');
+      const soilCard = document.getElementById('card-soil');
+
+      if (pct <= low) {
+        banner.className = 'rounded-2xl border p-3.5 shadow-lg flex items-center justify-between gap-3 bg-rose-500/20 border-rose-500 text-rose-100';
+        title.textContent = `⚠️ إنذار جفاف التربة (Low ${low}%)`;
+        msg.textContent = `رطوبة التربة وصلت إلى ${pct}% — يجب تشغيل الري فوراً.`;
+        soilCard.className = 'rounded-2xl bg-slate-900 border-2 border-rose-500 p-4';
+        if (state.lastAlarmType !== 'low') {
+          state.lastAlarmType = 'low';
+          state.alarmMuted = false;
+        }
+        playAlarmBeep('low');
+      } else if (pct >= high) {
+        banner.className = 'rounded-2xl border p-3.5 shadow-lg flex items-center justify-between gap-3 bg-amber-500/20 border-amber-500 text-amber-100';
+        title.textContent = `⚠️ إنذار تشبع التربة (High ${high}%)`;
+        msg.textContent = `رطوبة التربة وصلت إلى ${pct}% — يُنصح بإيقاف الري.`;
+        soilCard.className = 'rounded-2xl bg-slate-900 border-2 border-amber-500 p-4';
+        if (state.lastAlarmType !== 'high') {
+          state.lastAlarmType = 'high';
+          state.alarmMuted = false;
+        }
+        playAlarmBeep('high');
+      } else {
+        banner.classList.add('hidden');
+        soilCard.className = 'rounded-2xl bg-slate-900 border border-slate-800 p-4';
+        state.lastAlarmType = null;
+        state.alarmMuted = false;
+      }
+    }
+
+    function applyAppSettingsUI() {
+      const s = state.settings;
+      document.getElementById('appStationTitle').textContent = s.stationName || 'محطة ESP32 الزراعية';
+      document.getElementById('card-solar').classList.toggle('hidden', !s.vis.solar);
+      document.getElementById('card-temp').classList.toggle('hidden', !s.vis.temp);
+      document.getElementById('card-hum').classList.toggle('hidden', !s.vis.hum);
+      document.getElementById('card-press').classList.toggle('hidden', !s.vis.press);
+      document.getElementById('card-soil').classList.toggle('hidden', !s.vis.soil);
+    }
+
+    function syncSettingsInputs() {
+      const s = state.settings;
+      document.getElementById('setStationName').value = s.stationName;
+      document.getElementById('setSoilLow').value = s.soilLow;
+      document.getElementById('setSoilHigh').value = s.soilHigh;
+      document.getElementById('setSoundEnabled').checked = s.soundEnabled;
+      document.getElementById('setRefreshSec').value = String(s.refreshSec);
+      document.getElementById('visSolar').checked = s.vis.solar;
+      document.getElementById('visTemp').checked = s.vis.temp;
+      document.getElementById('visHum').checked = s.vis.hum;
+      document.getElementById('visPress').checked = s.vis.press;
+      document.getElementById('visSoil').checked = s.vis.soil;
+      document.getElementById('setFirebaseUrl').value = s.firebaseUrl || '';
+      document.getElementById('setFirebaseAuth').value = s.firebaseAuth || '';
+      document.getElementById('setCloudEnabled').checked = !!s.cloudEnabled;
+      updateCloudBadge();
+    }
+
+    document.getElementById('muteAlarmBtn').addEventListener('click', () => {
+      state.alarmMuted = true;
+      showToast('تم كتم صوت الإنذار الحالي');
+    });
+
+    document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+      state.settings.stationName = document.getElementById('setStationName').value.trim() || 'محطة ESP32 الزراعية';
+      state.settings.soilLow = Math.max(0, Math.min(100, parseInt(document.getElementById('setSoilLow').value, 10) || 15));
+      state.settings.soilHigh = Math.max(0, Math.min(100, parseInt(document.getElementById('setSoilHigh').value, 10) || 80));
+      state.settings.soundEnabled = document.getElementById('setSoundEnabled').checked;
+      state.settings.refreshSec = parseInt(document.getElementById('setRefreshSec').value, 10) || 3;
+      state.settings.vis = {
+        solar: document.getElementById('visSolar').checked,
+        temp: document.getElementById('visTemp').checked,
+        hum: document.getElementById('visHum').checked,
+        press: document.getElementById('visPress').checked,
+        soil: document.getElementById('visSoil').checked
+      };
+      try { localStorage.setItem('agri_settings_v1', JSON.stringify(state.settings)); } catch (e) {}
+      startTimer();
+      renderUI();
+      showToast('تم حفظ إعدادات وتخصيص التطبيق');
+    });
+
+    document.getElementById('testLowAlarmBtn').addEventListener('click', () => {
+      state.alarmMuted = false;
+      state.current.soilPct = state.settings.soilLow;
+      state.current.soilRaw = Math.round(state.cal.dry + (state.settings.soilLow / 100) * (state.cal.wet - state.cal.dry));
+      document.querySelector('[data-tab="dashboard"]').click();
+      renderUI();
+    });
+
+    document.getElementById('testHighAlarmBtn').addEventListener('click', () => {
+      state.alarmMuted = false;
+      state.current.soilPct = state.settings.soilHigh;
+      state.current.soilRaw = Math.round(state.cal.dry + (state.settings.soilHigh / 100) * (state.cal.wet - state.cal.dry));
+      document.querySelector('[data-tab="dashboard"]').click();
+      renderUI();
+    });
+
+    function buildFirebaseEndpoint(path) {
+      const base = (state.settings.firebaseUrl || '').trim().replace(/\/+$/, '');
+      if (!base.startsWith('https://')) return null;
+      const auth = (state.settings.firebaseAuth || '').trim();
+      return `${base}/${path}.json${auth ? '?auth=' + encodeURIComponent(auth) : ''}`;
+    }
+
+    function updateCloudBadge() {
+      const badge = document.getElementById('cloudBadge');
+      if (state.settings.cloudEnabled && state.settings.firebaseUrl.startsWith('https://')) {
+        badge.textContent = 'سحابي مفعّل ☁️';
+        badge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-bold';
+      } else {
+        badge.textContent = 'وضع المحاكاة';
+        badge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold';
+      }
+    }
+
+    async function fetchCloudStatus(manual = false) {
+      const url = buildFirebaseEndpoint('status');
+      if (!url) return;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (!data) {
+          if (manual) showToast('لا توجد قراءات بعد في Firebase');
+          return;
+        }
+        if (typeof data.tempC === 'number') state.current.tempC = data.tempC;
+        if (typeof data.humPct === 'number') state.current.humPct = data.humPct;
+        if (typeof data.pressHpa === 'number') state.current.pressHpa = data.pressHpa;
+        if (typeof data.soilRaw === 'number') state.current.soilRaw = data.soilRaw;
+        if (typeof data.soilPct === 'number') state.current.soilPct = data.soilPct;
+        if (typeof data.vBat === 'number') state.current.vBat = data.vBat;
+        if (typeof data.batPct === 'number') state.current.batPct = data.batPct;
+        if (typeof data.vSol === 'number') state.current.vSol = data.vSol;
+        if (typeof data.isCharging === 'boolean') state.current.isCharging = data.isCharging;
+        if (typeof data.sleeping === 'boolean') {
+          if (Date.now() >= (state.pendingSleepUntil || 0) || data.sleeping === state.sleeping) {
+            state.sleeping = data.sleeping;
+          }
+        }
+        if (typeof data.rssi === 'number') state.current.rssi = data.rssi;
+        if (typeof data.uptimeSec === 'number') {
+          if (state.lastUptimeSec === null || data.uptimeSec !== state.lastUptimeSec) {
+            state.lastUptimeSec = data.uptimeSec;
+            state.lastUptimeChangedAt = Date.now();
+            state.boardOffline = false;
+          } else if (!state.sleeping && (Date.now() - state.lastUptimeChangedAt > 25000)) {
+            state.boardOffline = true;
+          }
+        }
+
+        if (!state.sleeping || manual) {
+          maybePushTrendPoint({ ...state.current }, manual);
+        }
+        renderUI();
+        if (manual) showToast('تم جلب القراءة من السحابة');
+      } catch (err) {
+        if (manual) showToast('تعذر الاتصال بـ Firebase — تحقق من الرابط');
+      }
+    }
+
+    async function pushCloudControl(subPath, payload) {
+      const url = buildFirebaseEndpoint('control/' + subPath);
+      if (!url) return;
+      try {
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        showToast('تم إرسال التحديث للسحابة بنجاح ☁️');
+      } catch (err) {
+        showToast('تعذر الإرسال إلى Firebase');
+      }
+    }
+
+    document.getElementById('saveCloudBtn').addEventListener('click', () => {
+      const urlVal = document.getElementById('setFirebaseUrl').value.trim();
+      const authVal = document.getElementById('setFirebaseAuth').value.trim();
+      const enabled = document.getElementById('setCloudEnabled').checked;
+      if (enabled && !urlVal.startsWith('https://')) {
+        showToast('أدخل رابط Firebase يبدأ بـ https://');
+        return;
+      }
+      state.settings.firebaseUrl = urlVal;
+      state.settings.firebaseAuth = authVal;
+      state.settings.cloudEnabled = enabled;
+      try { localStorage.setItem('agri_settings_v1', JSON.stringify(state.settings)); } catch (e) {}
+      updateCloudBadge();
+      renderSleepState();
+      startTimer();
+      if (enabled) fetchCloudStatus(true);
+      else showToast('تم حفظ إعدادات السحابة');
+    });
+
+    document.querySelectorAll('.ptrend-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activePowerMetric = btn.dataset.pmetric;
+        document.querySelectorAll('.ptrend-btn').forEach(b => {
+          const active = b.dataset.pmetric === state.activePowerMetric;
+          b.className = 'ptrend-btn px-2.5 py-1 rounded-lg text-xs font-semibold ' +
+            (active ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300');
+        });
+        updateChart();
+      });
+    });
+
+    function formatCountdown(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function syncTimerInputs() {
+      document.getElementById('timerEnabledToggle').checked = !!state.timer.enabled;
+      document.getElementById('timerActiveSec').value = state.timer.activeSec;
+      document.getElementById('timerSleepMin').value = state.timer.sleepMin;
+    }
+
+    function renderTimerUI() {
+      const lbl = document.getElementById('timerCountdownText');
+      if (!state.timer.enabled) {
+        lbl.textContent = 'المؤقت متوقف';
+        lbl.className = 'text-[11px] font-mono text-slate-400';
+      } else {
+        const modeTxt = state.sleeping ? 'متبقي على التشغيل' : 'متبقي على السكون';
+        lbl.textContent = `${modeTxt}: ${formatCountdown(state.timer.remainingSec)}`;
+        lbl.className = 'text-[11px] font-mono ' + (state.sleeping ? 'text-indigo-300' : 'text-emerald-300');
+      }
+    }
+
+    let dutyTimerInterval = null;
+    function startDutyTimer() {
+      if (dutyTimerInterval) clearInterval(dutyTimerInterval);
+      dutyTimerInterval = setInterval(() => {
+        if (!state.timer.enabled) return;
+        if (state.timer.remainingSec > 0) {
+          state.timer.remainingSec--;
+        } else {
+          state.sleeping = !state.sleeping;
+          state.pendingSleepUntil = Date.now() + 25000;
+          state.timer.remainingSec = state.sleeping ? (state.timer.sleepMin * 60) : state.timer.activeSec;
+          if (state.settings.cloudEnabled && state.settings.firebaseUrl) {
+            pushCloudControl('power', buildPowerPayload());
+          }
+          renderSleepState();
+          showToast(state.sleeping ? 'انتهى وقت التشغيل — دخلت المحطة في السكون' : 'انتهى وقت السكون — استيقظت المحطة');
+        }
+        renderTimerUI();
+      }, 1000);
+    }
+
+    function applyTimerSettings() {
+      state.timer.enabled = document.getElementById('timerEnabledToggle').checked;
+      state.timer.activeSec = Math.max(5, Math.min(3600, parseInt(document.getElementById('timerActiveSec').value, 10) || 15));
+      state.timer.sleepMin = Math.max(1, Math.min(120, parseInt(document.getElementById('timerSleepMin').value, 10) || 5));
+      state.timer.remainingSec = state.sleeping ? (state.timer.sleepMin * 60) : state.timer.activeSec;
+      try { localStorage.setItem('agri_timer_v1', JSON.stringify(state.timer)); } catch (e) {}
+      document.getElementById('trendIntervalMin').value = String(state.settings.trendIntervalMin ?? 1);
+      syncTimerInputs();
+      renderTimerUI();
+      if (state.settings.cloudEnabled && state.settings.firebaseUrl) {
+        pushCloudControl('power', buildPowerPayload());
+      } else {
+        showToast(state.timer.enabled ? 'تم تفعيل مؤقت التشغيل والسكون' : 'تم إيقاف المؤقت');
+      }
+    }
+
+    document.getElementById('timerEnabledToggle').addEventListener('change', applyTimerSettings);
+    document.getElementById('saveTimerBtn').addEventListener('click', applyTimerSettings);
+
+    document.getElementById('trendIntervalMin').addEventListener('change', (e) => {
+      state.settings.trendIntervalMin = parseInt(e.target.value, 10);
+      if (isNaN(state.settings.trendIntervalMin)) state.settings.trendIntervalMin = 1;
+      state.lastTrendPushMs = 0;
+      try { localStorage.setItem('agri_settings_v1', JSON.stringify(state.settings)); } catch (err) {}
+      showToast(state.settings.trendIntervalMin === 0 ? 'الترند الآن مباشر بالثانية' : `تم ضبط الترند كل ${state.settings.trendIntervalMin} دقيقة`);
+    });
+
+    document.getElementById('pasteOtaUrlBtn').addEventListener('click', async () => {
+      const inp = document.getElementById('otaBinUrlInput');
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            inp.value = text.trim();
+            showToast('تم لصق الرابط');
+            return;
+          }
+        }
+      } catch (e) {}
+      inp.focus();
+      showToast('اضغط مطولاً داخل الخانة واختر لصق');
+    });
+
+    document.getElementById('cutOtaUrlBtn').addEventListener('click', async () => {
+      const inp = document.getElementById('otaBinUrlInput');
+      const val = inp.value.trim();
+      if (!val) {
+        showToast('الخانة فارغة');
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(val);
+        } catch (e) {
+          fallbackCopy(val);
+        }
+      } else {
+        fallbackCopy(val);
+      }
+      inp.value = '';
+      showToast('تم قص الرابط');
+    });
+
+    document.getElementById('clearOtaUrlBtn').addEventListener('click', () => {
+      document.getElementById('otaBinUrlInput').value = '';
+      showToast('تم مسح الخانة');
+    });
+
+    document.getElementById('sendOtaBtn').addEventListener('click', async () => {
+      const binUrl = document.getElementById('otaBinUrlInput').value.trim();
+      const statusEl = document.getElementById('otaStatusText');
+      if (!binUrl.startsWith('https://')) {
+        showToast('أدخل رابط ملف .bin يبدأ بـ https://');
+        return;
+      }
+      if (!state.settings.cloudEnabled || !state.settings.firebaseUrl) {
+        statusEl.textContent = 'تم تجهيز رابط التحديث (فعّل الاتصال السحابي الحي أعلاه لإرساله للكارتة).';
+        showToast('فعّل الاتصال السحابي أولاً لإرسال التحديث');
+        return;
+      }
+      statusEl.textContent = 'جاري إرسال أمر التحديث إلى Firebase...';
+      await pushCloudControl('ota', {
+        otaRequested: true,
+        otaUrl: binUrl,
+        requestedAt: Date.now()
+      });
+      statusEl.textContent = 'تم إرسال أمر التحديث! ستقوم الكارتة بتحميل الملف وإعادة التشغيل تلقائياً.';
+    });
+
+    window.addEventListener('load', () => {
+      if (window.lucide) lucide.createIcons();
+      seedInitialHistory();
+      initChart();
+      initPowerChart();
+      try { const si = parseInt(localStorage.getItem('agri_sleep_int_v1'), 10); if (si >= 1) { state.sleepIntervalMin = si; document.getElementById('sleepIntervalSelect').value = String(si); } } catch (e) {}
+      syncTimerInputs();
+      renderTimerUI();
+      startDutyTimer();
+      syncCalInputs();
+      renderUI();
+      startTimer();
+    });
+  </script>
+</body>
+</html>
